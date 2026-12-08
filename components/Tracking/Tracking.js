@@ -11,16 +11,19 @@ import classes from "./Tracking.module.scss"
 // fetching locust locations
 const fetchData = async () => {
   let data = []
-  await axios.get("https://services5.arcgis.com/sjP4Ugu5s0dZWLjd/arcgis/rest/services/Swarms_Public/FeatureServer/0/query?where=STARTDATE%20%3E%3D%20TIMESTAMP%20%272021-01-01%2000%3A00%3A00%27%20AND%20STARTDATE%20%3C%3D%20TIMESTAMP%20%272021-04-04%2000%3A00%3A00%27&outFields=STARTDATE,LOCNAME,COUNTRYID,LOCPRESENT&outSR=4326&f=json")
-    .then(response => {
-      response.data.features.map(pos => {
-        console.log(pos)
-        data.push({
-          longitude: pos.geometry.x,
-          latitude: pos.geometry.y
-        })
+  try {
+    const response = await axios.get("https://services5.arcgis.com/sjP4Ugu5s0dZWLjd/arcgis/rest/services/Swarms_Public/FeatureServer/0/query?where=STARTDATE%20%3E%3D%20TIMESTAMP%20%272021-01-01%2000%3A00%3A00%27%20AND%20STARTDATE%20%3C%3D%20TIMESTAMP%20%272021-04-04%2000%3A00%3A00%27&outFields=STARTDATE,LOCNAME,COUNTRYID,LOCPRESENT&outSR=4326&f=json")
+    const features = (response.data && response.data.features) || []
+    features.forEach(pos => {
+      data.push({
+        longitude: pos.geometry.x,
+        latitude: pos.geometry.y
       })
     })
+  } catch (error) {
+    // The FAO locust data service can be unavailable; show the globe without swarm markers instead of failing.
+    console.warn("Locust swarm data unavailable:", error)
+  }
   return data
 }
 
@@ -57,14 +60,19 @@ const Tracking = () => {
     Cesium.Camera.DEFAULT_VIEW_FACTOR = 2;
     Cesium.Camera.DEFAULT_VIEW_RECTANGLE = indiaPosition;
 
-    var imagery = Cesium.createDefaultImageryProviderViewModels();
+    // Free base map and no Cesium ion services, so the globe works without an access token.
+    Cesium.Ion.defaultAccessToken = "";
+    const baseMap = new Cesium.ArcGisMapServerImageryProvider({
+      url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+    });
 
     // initialize viewer
     const viewer = new Cesium.Viewer("cesium", {
       scene3DOnly: false,
       selectionIndicator: true,
-      imageryProviderViewModels: imagery,
-      selectedImageryProviderViewModel: imagery[1],
+      imageryProvider: baseMap,
+      baseLayerPicker: false,
+      geocoder: false,
       animation: false,
       timeline: false,
       // automaticallyTrackDataSourceClocks: false
@@ -189,7 +197,7 @@ const Tracking = () => {
       paths: 2000
     };
 
-    fetch('https://qjvic.github.io/cesium-wind/examples/wind.json')
+    fetch('/wind.json')
       .then(res => res.json())
       .then(res => {
         const windLayer = new CesiumWind(res, { windOptions });
@@ -236,6 +244,8 @@ const Tracking = () => {
         })
         .catch(error => {
           console.log(error)
+          setDisplayButtonMessage("Predict")
+          setDisplayMessage("The prediction service is currently offline.")
         })
     }
   }
